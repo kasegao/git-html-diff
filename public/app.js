@@ -8,7 +8,7 @@ const ST_CLASS = { A: 'c-add', D: 'c-del' };
 const S = {
   repos: [], repo: null,
   files: [], changed: {}, closed: new Set(),
-  path: null, scope: 'file', log: null,
+  path: null, scope: 'file', refs: 'auto', log: null,
   a: null, b: null, picked: false,
   changes: [], cur: -1, seq: 0,
 };
@@ -48,6 +48,7 @@ function saveHash() {
   if (S.picked && S.a) q.set('a', S.a.rev);
   if (S.picked && S.b) q.set('b', S.b.rev);
   if (S.scope !== 'file') q.set('scope', S.scope);
+  if (S.refs !== 'auto') q.set('refs', S.refs);
   history.replaceState(null, '', '#' + q.toString());
 }
 
@@ -57,6 +58,7 @@ async function init() {
   const q = new URLSearchParams(location.hash.slice(1));
   const list = await loadRepos();
   S.scope = q.get('scope') || 'file';
+  S.refs = q.get('refs') === 'all' ? 'all' : 'auto';
   // URL に残したリポジトリー、起動した場所のリポジトリーの順に開く
   const fromHash = q.get('repo') && await openPath(idToPath(q.get('repo')), true);
   if (fromHash) return selectRepo(fromHash, { path: q.get('path'), a: q.get('a'), b: q.get('b') });
@@ -178,6 +180,8 @@ function renderTree() {
 
 async function selectFile(p) {
   S.path = p;
+  // 「前」の既定値は、このファイルの履歴から選ぶ
+  if (!S.picked) S.scope = 'file';
   if (S.a) S.a.path = null;
   if (S.b) S.b.path = null;
   renderTree();
@@ -199,7 +203,8 @@ async function loadLog() {
   const byFile = S.path && S.scope === 'file';
   $('scopeFile').disabled = !S.path;
   toggle($('scopeFile'), byFile); toggle($('scopeAll'), !byFile);
-  const q = new URLSearchParams({ repo: S.repo.id });
+  toggle($('refsAuto'), S.refs === 'auto'); toggle($('refsAll'), S.refs === 'all');
+  const q = new URLSearchParams({ repo: S.repo.id, refs: S.refs });
   if (byFile) q.set('path', S.path);
   S.log = await api('/api/log?' + q);
   const head = headSha();
@@ -209,7 +214,8 @@ async function loadLog() {
     if (s.rev === 'HEAD') s.rev = head || WORKTREE;
     const c = byFile && S.log.commits.find(x => x.sha === s.rev);
     if (c) s.path = c.path;
-    s.label = labelOf(s.rev);
+    // 今の履歴に無い版でも、選んだときの名前を残す
+    if (!s.label || s.rev === WORKTREE || S.log.commits.some(x => x.sha === s.rev)) s.label = labelOf(s.rev);
   }
   if (!S.b) S.b = { rev: head || WORKTREE, label: head ? labelOf(head) : '作業ツリー' };
   renderLog();
@@ -223,21 +229,82 @@ function logRows() {
     rows.push({ rev: head, title: 'HEAD', meta: `${short(head)}・このファイルは、下のコミットから変わっていない`, tags: [], pseudo: true, label: labelOf(head) });
   }
   for (const c of cs) {
-    rows.push({ rev: c.sha, path: c.path, title: c.subject, short: c.short, date: c.date, author: c.author, label: labelOf(c.sha),
-      tags: [...(c.sha === head ? [['', 'HEAD']] : []), ...(c.path && c.path !== S.path ? [['', c.path.split('/').pop()]] : [])] });
+    rows.push({ rev: c.sha, sha: c.sha, parents: c.parents || [], refs: c.refs || [], path: c.path, title: c.subject, short: c.short, date: c.date, author: c.author, label: labelOf(c.sha),
+      tags: c.path && c.path !== S.path ? [['', c.path.split('/').pop()]] : [] });
   }
   return rows;
+}
+
+// ---------- 履歴の線 ----------
+
+// 行の高さ（42px）に、行の間の線（1px）を足した高さ
+const ROW_H = 43, LANE_W = 12;
+const LANE_COLORS = ['#4493f8', '#e5802b', '#a371f7', '#2da44e', '#db61a2', '#bf8700', '#1f9eb3'];
+const laneColor = i => LANE_COLORS[i % LANE_COLORS.length];
+
+// 新しいコミットから順に、親を待つ列（lane）を割り当てる。各行に、入ってくる線・出ていく線・素通りする線を記録する
+function layoutGraph(rows) {
+  let lanes = [], width = 1;
+  for (const r of rows) {
+    if (!r.sha) { r.g = { pass: lanes.map((x, i) => x ? i : -1).filter(i => i >= 0) }; continue; }
+    const before = lanes.slice();
+    let col = before.indexOf(r.sha);
+    if (col < 0) { col = lanes.indexOf(null); if (col < 0) { col = lanes.length; lanes.push(null); } }
+    const incoming = [];
+    before.forEach((x, i) => { if (x === r.sha) { incoming.push(i); lanes[i] = null; } });
+    const pass = before.map((x, i) => x && x !== r.sha ? i : -1).filter(i => i >= 0);
+    const outgoing = [];
+    r.parents.forEach((p, k) => {
+      let j = lanes.indexOf(p);
+      if (j < 0) {
+        if (k === 0 && lanes[col] === null) j = col;
+        else { j = lanes.indexOf(null); if (j < 0) { j = lanes.length; lanes.push(null); } }
+        lanes[j] = p;
+      }
+      outgoing.push(j);
+    });
+    while (lanes.length && lanes[lanes.length - 1] === null) lanes.pop();
+    width = Math.max(width, before.length, lanes.length, col + 1);
+    r.g = { col, incoming, outgoing, pass };
+  }
+  return width;
+}
+
+function graphSvg(r, width) {
+  const W = width * LANE_W + 8, H = ROW_H, m = H / 2, x = i => 8 + i * LANE_W;
+  let h = '';
+  const line = (d, i) => { h += `<path d="${d}" stroke="${laneColor(i)}" stroke-width="2" fill="none"/>`; };
+  for (const i of r.g.pass) line(`M${x(i)} 0V${H}`, i);
+  if (r.sha) {
+    const c = r.g.col, xc = x(c);
+    for (const i of r.g.incoming) line(i === c ? `M${xc} 0V${m}` : `M${x(i)} 0C${x(i)} ${m * 0.7} ${xc} ${m * 0.3} ${xc} ${m}`, i);
+    for (const j of r.g.outgoing) line(j === c ? `M${xc} ${m}V${H}` : `M${xc} ${m}C${xc} ${m + m * 0.7} ${x(j)} ${H - m * 0.7} ${x(j)} ${H}`, j);
+    const head = r.refs.some(f => f.current && !f.inherited);
+    h += head
+      ? `<circle cx="${xc}" cy="${m}" r="4.5" fill="var(--panel)" stroke="${laneColor(c)}" stroke-width="2.5"/>`
+      : `<circle cx="${xc}" cy="${m}" r="4" fill="${laneColor(c)}"/>`;
+  }
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${h}</svg>`;
+}
+
+const REF_TITLE = { local: 'ローカルのブランチ', remote: 'リモートのブランチ', tag: 'タグ', head: 'HEAD（ブランチを指していない）' };
+function refChip(f) {
+  const tip = REF_TITLE[f.type] + (f.current ? '・今いる場所' : '') + (f.inherited ? '・このファイルは、この版から変わっていない' : '');
+  return `<span class="ref ${f.type}${f.current ? ' cur' : ''}${f.inherited ? ' inh' : ''}" title="${esc(tip)}">${esc(f.name)}</span>`;
 }
 
 function renderLog() {
   const rows = logRows();
   S.rows = rows;
+  const width = layoutGraph(rows);
+  const gw = width * LANE_W + 8;
   const on = (side, r) => S[side] && S[side].rev === r.rev ? ' on' : '';
-  $('log').innerHTML = `<table>${rows.map((r, i) => `<tr data-k="${i}" class="${r.pseudo ? 'pseudo' : ''}">
+  $('log').innerHTML = `<table><colgroup><col class="cp"><col class="cp"><col style="width:${gw}px"><col></colgroup>${rows.map((r, i) => `<tr data-k="${i}" class="${r.pseudo ? 'pseudo' : ''}">
     <td class="pick a${on('a', r)}" title="変更前にする"><span>前</span></td>
     <td class="pick b${on('b', r)}" title="変更後にする"><span>後</span></td>
-    <td class="msg"><div class="t" title="${esc(r.title)}">${esc(r.title)} ${r.tags.map(([c, t]) => `<span class="tag ${c}">${esc(t)}</span>`).join(' ')}</div>
-      <div class="m">${r.short ? `<span class="mono">${r.short}</span><span>${esc(r.date)}</span><span>${esc(r.author)}</span>` : `<span>${esc(r.meta || '')}</span>`}</div></td>
+    <td class="graph">${graphSvg(r, width)}</td>
+    <td class="msg"><div class="t"><span class="sub" title="${esc(r.title)}">${esc(r.title)}</span>${r.tags.map(([c, t]) => `<span class="tag ${c}">${esc(t)}</span>`).join('')}</div>
+      <div class="m">${(r.refs || []).map(refChip).join('')}${r.short ? `<span class="mono">${r.short}</span><span>${esc(r.date)}</span><span>${esc(r.author)}</span>` : `<span>${esc(r.meta || '')}</span>`}</div></td>
   </tr>`).join('')}</table>${S.log.commits.length >= 300 ? '<div class="empty">新しい 300 件だけを出しています</div>' : ''}`;
 }
 
@@ -447,6 +514,8 @@ $('log').onclick = e => {
 };
 $('scopeFile').onclick = () => { if (S.path && S.scope !== 'file') { S.scope = 'file'; saveHash(); loadLog(); } };
 $('scopeAll').onclick = () => { if (S.scope !== 'all') { S.scope = 'all'; saveHash(); loadLog(); } };
+$('refsAuto').onclick = () => { if (S.refs !== 'auto') { S.refs = 'auto'; saveHash(); loadLog(); } };
+$('refsAll').onclick = () => { if (S.refs !== 'all') { S.refs = 'all'; saveHash(); loadLog(); } };
 $('split').onclick = () => {
   const on = !isSplit();
   $('stage').classList.toggle('split', on);

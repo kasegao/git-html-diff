@@ -40,6 +40,7 @@ aside{flex:none;display:flex;flex-direction:column;background:var(--panel);min-w
 .pane .bar h2{font-size:11px;color:var(--muted);margin:0;font-weight:600}
 .pane .bar label{font-size:12px;color:var(--muted);display:flex;gap:4px;align-items:center}
 .pane .bar .seg{margin-left:auto;display:flex}
+.pane .bar .seg.refs{margin-left:0}
 .pane .bar .seg button{border-radius:0;padding:1px 8px;font-size:12px}
 .pane .bar .seg button:first-child{border-radius:6px 0 0 6px}.pane .bar .seg button:last-child{border-radius:0 6px 6px 0;border-left:0}
 .scroll{flex:1;overflow:auto;padding:0 6px 8px}
@@ -60,16 +61,34 @@ body.dragging iframe{pointer-events:none}
 .tree li.closed>ul{display:none}
 
 .log table{border-collapse:collapse;width:100%;table-layout:fixed}
+.log tr{height:42px}
 .log td{padding:3px 4px;vertical-align:top;border-bottom:1px solid var(--line);cursor:pointer}
+.log col.cp{width:28px}
+.log td.graph{padding:0;border-bottom:0;overflow:hidden}
+.log td.graph svg{display:block}
 .log tr:hover td{background:var(--hover)}
-.log td.pick{width:28px;text-align:center;padding:3px 0}
+.log td.pick{text-align:center;padding:3px 0}
 .log td.pick span{display:inline-block;width:18px;height:18px;line-height:16px;border-radius:50%;border:1px solid var(--line);font-size:10px;font-weight:700;color:var(--muted)}
 .log td.pick.a span{color:var(--a)}.log td.pick.b span{color:var(--b)}
 .log td.pick.a.on span{background:var(--a);border-color:var(--a);color:#fff}
 .log td.pick.b.on span{background:var(--b);border-color:var(--b);color:#fff}
-.log td.msg .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.log td.msg .m{color:var(--muted);font-size:11.5px;display:flex;gap:8px;white-space:nowrap;overflow:hidden}
-.log .tag{font-size:10.5px;font-weight:600;border:1px solid currentColor;border-radius:4px;padding:0 4px;color:var(--accent)}
+.log td.msg .t{display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:0}
+.log td.msg .t .sub{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.log .ref{flex:0 0 auto;max-width:180px;overflow:hidden;text-overflow:ellipsis;font-size:10.5px;font-weight:600;line-height:14px;border-radius:8px;padding:0 6px;border:1px solid transparent}
+.log .ref.local{background:var(--accent);color:#fff}
+.log .ref.local.cur::before{content:"◉ "}
+.log .ref.remote{border-color:#e5802b;color:#e5802b}
+.log .ref.tag{border-color:var(--muted);color:var(--muted)}
+.log .ref.head{background:var(--ink);color:var(--panel)}
+.log .ref.inh{background:transparent;border-style:dashed;opacity:.85}
+.log .ref.local.inh{border-color:var(--accent);color:var(--accent)}
+.log .ref.head.inh{border-color:var(--ink);color:var(--ink)}
+.log td.msg{padding:4px 4px;height:42px}
+.log td.msg .t{line-height:18px}
+.log td.msg .m{color:var(--muted);font-size:11.5px;line-height:16px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.log td.msg .m>.mono{flex:none}
+.log td.msg .m>span:not(.ref):not(.mono){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.log .tag{flex:none;font-size:10.5px;font-weight:600;border:1px solid currentColor;border-radius:4px;padding:0 4px;color:var(--accent)}
 .log .tag.dirty{color:var(--mod)}
 .log tr.pseudo .t{font-weight:600}
 .empty{padding:8px 12px;color:var(--muted)}
@@ -154,6 +173,10 @@ body.dragging iframe{pointer-events:none}
         <div class="seg">
           <button id="scopeFile" aria-pressed="true">このファイル</button>
           <button id="scopeAll" aria-pressed="false">すべて</button>
+        </div>
+        <div class="seg refs">
+          <button id="refsAuto" aria-pressed="true" title="今のブランチと、その追跡先と、リモートの既定ブランチを出す">今のブランチ</button>
+          <button id="refsAll" aria-pressed="false" title="すべてのブランチとタグを出す">全ブランチ</button>
         </div>
       </div>
       <div class="scroll" id="log"></div>

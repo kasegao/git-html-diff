@@ -142,22 +142,112 @@ async function apiTree(r, q) {
   return { files: [...files].sort(), changed };
 }
 
+// ブランチとタグの名前。--decorate=full の %D と for-each-ref の refname を、画面に出す形にする
+function refLabel(full) {
+  if (full.startsWith('refs/heads/')) return { type: 'local', name: full.slice(11) };
+  if (full.startsWith('refs/remotes/')) return full.endsWith('/HEAD') ? null : { type: 'remote', name: full.slice(13) };
+  if (full.startsWith('refs/tags/')) return { type: 'tag', name: full.slice(10) };
+  return null;
+}
+
+function parseDecoration(d) {
+  const refs = [];
+  for (let part of d.split(', ').filter(Boolean)) {
+    let current = false;
+    if (part === 'HEAD') { refs.push({ type: 'head', name: 'HEAD', current: true }); continue; }
+    if (part.startsWith('HEAD -> ')) { part = part.slice(8); current = true; }
+    if (part.startsWith('tag: ')) part = part.slice(5);
+    const l = refLabel(part);
+    if (l) refs.push({ ...l, current });
+  }
+  return refs;
+}
+
+// 表示しないコミットを飛ばして、表示するコミットどうしの親子関係にする。
+// ファイルの履歴では、そのファイルを変えたコミットだけを出すので、線をつなぐためにこれが要る
+function nearestShown(parents, shown) {
+  const memo = new Map();
+  return start => {
+    const stack = [start];
+    while (stack.length) {
+      const x = stack[stack.length - 1];
+      if (memo.has(x)) { stack.pop(); continue; }
+      if (shown.has(x) && x !== start) { memo.set(x, [x]); stack.pop(); continue; }
+      const ps = parents.get(x) || [];
+      const pending = ps.filter(p => !memo.has(p) && !(shown.has(p)));
+      if (pending.length) { stack.push(...pending); continue; }
+      const set = new Set();
+      for (const p of ps) for (const y of shown.has(p) ? [p] : memo.get(p)) { if (set.size < 8) set.add(y); }
+      memo.set(x, [...set]);
+      stack.pop();
+    }
+    return memo.get(start);
+  };
+}
+
 async function apiLog(r, q) {
   const root = r.path;
-  const args = ['log', '--format=%x1e%H%x1f%h%x1f%an%x1f%ad%x1f%s', '--date=format:%Y-%m-%d %H:%M', '-n', String(Math.min(+q.limit || 300, 2000))];
+  const head = (await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).catch(() => '')).trim();
+  // 既定は、今のブランチと、その追跡先と、リモートの既定ブランチ。all ではすべてのブランチとタグ
+  let revs;
+  if (q.refs === 'all') revs = ['--branches', '--remotes', '--tags', ...(head ? ['HEAD'] : [])];
+  else {
+    revs = head ? ['HEAD'] : [];
+    for (const name of ['@{upstream}', 'refs/remotes/origin/HEAD']) {
+      const full = (await git(root, ['rev-parse', '--symbolic-full-name', name]).catch(() => '')).trim();
+      if (full && !revs.includes(full)) revs.push(full);
+    }
+  }
+  const st = await git(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...(q.path ? [q.path] : [])]);
+  if (!revs.length) return { commits: [], dirty: st.length > 0, head };
+
+  const args = ['log', ...revs, '--date-order', '--decorate=full', '--format=%x1e%H%x1f%h%x1f%an%x1f%ad%x1f%s%x1f%D', '--date=format:%Y-%m-%d %H:%M', '-n', String(Math.min(+q.limit || 300, 2000))];
   let file = null;
   if (q.path) { file = q.path; checkPath(root, file); args.push('--follow', '--name-only', '--', file); }
-  let out = '';
-  try { out = await git(root, args); } catch (e) { if (!/does not have any commits/.test(e.stderr || '')) throw e; }
+  const out = await git(root, args);
   const commits = out.split('\x1e').filter(Boolean).map(rec => {
-    const [head, ...rest] = rec.split('\n');
-    const [sha, short, author, date, subject] = head.split('\x1f');
+    const [line, ...rest] = rec.split('\n');
+    const [sha, short, author, date, subject, deco] = line.split('\x1f');
     const p = rest.map(s => s.trim()).filter(Boolean)[0];
-    return { sha, short, author, date, subject, path: file ? (p || file) : undefined };
+    return { sha, short, author, date, subject, refs: parseDecoration(deco || ''), path: file ? (p || file) : undefined };
   });
-  const st = await git(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...(file ? [file] : [])]);
-  const head = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).catch(() => '');
-  return { commits, dirty: st.length > 0, head: head.trim() };
+
+  // 線を引くための親。表示しないコミットを飛ばした親にする
+  const parents = new Map();
+  for (const line of (await git(root, ['rev-list', '--parents', ...revs])).split('\n')) {
+    const [c, ...ps] = line.split(' ');
+    if (c) parents.set(c, ps);
+  }
+  const shown = new Set(commits.map(c => c.sha));
+  const near = nearestShown(parents, shown);
+  for (const c of commits) c.parents = near(c.sha);
+
+  // 先端が表示されないブランチは、そのファイルが最後に変わったコミットに名前を付ける
+  if (file) {
+    const refsOut = await git(root, ['for-each-ref', '--format=%(objectname) %(*objectname) %(refname)', 'refs/heads', 'refs/remotes', 'refs/tags']);
+    const wanted = q.refs === 'all' ? null : new Set(revs);
+    const bySha = new Map(commits.map(c => [c.sha, c]));
+    const tips = refsOut.split('\n').filter(Boolean).map(l => { const [o, peeled, name] = l.split(' '); return { sha: peeled || o, name }; });
+    if (head) tips.push({ sha: head, name: 'HEAD' });
+    for (const t of tips) {
+      if (bySha.has(t.sha) || (wanted && !wanted.has(t.name) && t.name !== 'HEAD')) continue;
+      if (!parents.has(t.sha)) continue;
+      const to = near(t.sha);
+      if (to.length !== 1) continue;
+      const label = t.name === 'HEAD' ? { type: 'head', name: 'HEAD' } : refLabel(t.name);
+      if (label) bySha.get(to[0]).refs.push({ ...label, inherited: true, current: t.name === 'HEAD' });
+    }
+    // HEAD が今のブランチを指すときは、ブランチ名の方に印を付ける
+    const branch = (await git(root, ['symbolic-ref', '--quiet', 'HEAD']).catch(() => '')).trim();
+    if (branch) for (const c of commits) {
+      const h = c.refs.findIndex(x => x.type === 'head' && x.inherited);
+      if (h < 0) continue;
+      c.refs.splice(h, 1);
+      const b = c.refs.find(x => x.type === 'local' && x.name === branch.slice(11));
+      if (b) b.current = true;
+    }
+  }
+  return { commits, dirty: st.length > 0, head };
 }
 
 async function blob(r, rev, p) {
