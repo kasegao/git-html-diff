@@ -1,0 +1,12 @@
+{
+  "name": "git-html-diff",
+  "private": true,
+  "description": "HTML の資料の変更を、描画した結果どうしで比べる",
+  "license": "MIT",
+  "bin": {
+    "git-html-diff": "git-html-diff"
+  },
+  "scripts": {
+    "start": "node git-html-diff"
+  }
+}

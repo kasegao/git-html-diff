@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML の差分</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1f2328;--muted:#656d76;--line:#d8dee4;--add:#1a7f37;--del:#cf222e;--mod:#9a6700;--accent:#0969da}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8d96a0;--line:#30363d;--add:#3fb950;--del:#f85149;--mod:#d29922;--accent:#4493f8}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:13px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header .range{font-weight:600}
+header .range span{color:var(--muted);font-weight:400;margin:0 6px}
+header .counts{display:flex;gap:10px;color:var(--muted)}
+header .counts b{font-weight:600}
+.c-add{color:var(--add)}.c-del{color:var(--del)}.c-mod{color:var(--mod)}
+header .nav{margin-left:auto;display:flex;align-items:center;gap:6px}
+button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+kbd{font:11px ui-monospace,Menlo,monospace;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 3px}
+.pos{min-width:4.5em;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+.layout{flex:1;display:flex;min-height:0}
+aside{width:320px;flex:none;overflow:auto;background:var(--panel);border-right:1px solid var(--line)}
+aside h2{font-size:11px;color:var(--muted);margin:12px 12px 4px;font-weight:600}
+aside ul{list-style:none;margin:0;padding:0 6px 8px}
+aside li{padding:5px 8px;border-radius:6px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+aside li:hover{background:var(--bg)}
+aside li.cur{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.files li .st{font:600 11px ui-monospace,Menlo,monospace;width:1.2em;flex:none}
+.files li .nm{overflow-wrap:anywhere}
+.files li .n{margin-left:auto;color:var(--muted);flex:none}
+.changes li .tg{flex:none;font-size:11px;font-weight:600;border-radius:4px;padding:0 5px;border:1px solid currentColor}
+.changes li .tx{overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.changes ins{background:color-mix(in srgb,var(--add) 22%,transparent);text-decoration:none}
+.changes del{background:color-mix(in srgb,var(--del) 20%,transparent)}
+.changes .ctx{color:var(--muted)}
+.empty{padding:6px 14px;color:var(--muted)}
+.stage{flex:1;position:relative;display:flex;min-width:0}
+.stage iframe{border:0;background:#fff;flex:1;min-width:0;height:100%}
+.stage #old{position:absolute;left:-300vw;top:0;width:100%;visibility:hidden}
+.stage.split{padding-top:24px}
+.stage.split #old{position:static;visibility:visible;border-right:3px solid var(--line)}
+.stage .label{display:none}
+.stage.split .label{display:block;position:absolute;top:3px;font-size:11px;color:var(--muted);font-weight:600}
+.stage.split .label.l{left:10px}.stage.split .label.r{left:calc(50% + 10px)}
+.banner{display:none;padding:6px 14px;background:color-mix(in srgb,var(--mod) 16%,var(--panel));border-bottom:1px solid var(--line)}
+.banner.show{display:block}
+.busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 70%,transparent);color:var(--muted);font-size:14px;z-index:3}
+.busy.show{display:flex}
+</style>
+</head>
+<body>
+<header>
+  <div class="range" id="range"></div>
+  <div class="counts" id="counts"></div>
+  <div class="nav">
+    <button id="split" aria-pressed="false" title="変更前の版を左に並べる">変更前と並べる</button>
+    <button id="hideDel" aria-pressed="false" title="削除した部分を隠して、変更後の文書として読む">削除を隠す</button>
+    <button id="prev">前へ <kbd>k</kbd></button>
+    <span class="pos" id="pos">–</span>
+    <button id="next">次へ <kbd>j</kbd></button>
+  </div>
+</header>
+<div class="banner" id="banner"></div>
+<div class="layout">
+  <aside>
+    <h2>ファイル</h2>
+    <ul class="files" id="files"></ul>
+    <h2>変更箇所</h2>
+    <ul class="changes" id="changes"></ul>
+  </aside>
+  <div class="stage" id="stage">
+    <iframe id="old" title="変更前"></iframe>
+    <iframe id="view" title="変更後"></iframe>
+    <span class="label l">変更前</span><span class="label r">変更後</span>
+    <div class="busy" id="busy">描画しています…</div>
+  </div>
+</div>
+<script id="hd-data" type="application/json">/*__DATA__*/</script>
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+'use strict';
+const DATA = JSON.parse(document.getElementById('hd-data').textContent);
+const $ = id => document.getElementById(id);
+const STATUS = { M: '変更', A: '追加', D: '削除', R: '名前の変更', C: 'コピー' };
+const { annotate, reveal, esc } = HtmlDiff;
+// ---------- 画面 ----------
+
+const state = { file: -1, changes: [], cur: -1, cache: new Map() };
+
+function withBase(html, base) {
+  if (!html) return '<!doctype html><meta charset="utf-8"><body></body>';
+  if (/<base\s/i.test(html)) return html;
+  const tag = `<base href="${esc(base)}">`;
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + tag) : tag + html;
+}
+
+function load(frame, html) {
+  return new Promise(res => {
+    frame.onload = () => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 150)));
+    frame.srcdoc = html;
+  });
+}
+
+function hookKeys(doc) {
+  doc.addEventListener('keydown', onKey);
+}
+
+async function openFile(idx) {
+  const f = DATA.files[idx];
+  state.file = idx;
+  renderFiles();
+  $('busy').classList.add('show');
+  const banner = $('banner');
+  banner.classList.toggle('show', f.status === 'A' || f.status === 'D');
+  banner.textContent = f.status === 'A' ? '新しく追加したファイルです。全体が追加にあたるので、印は付けていません。'
+    : f.status === 'D' ? '削除したファイルです。変更前の内容を表示しています。' : '';
+  const shown = f.status === 'D' ? f.old : f.new;
+  await Promise.all([load($('old'), withBase(f.old, f.base)), load($('view'), withBase(shown, f.base))]);
+  const docA = $('old').contentDocument, docB = $('view').contentDocument;
+  hookKeys(docA); hookKeys(docB);
+  docB.documentElement.classList.toggle('hd-hide-del', $('hideDel').getAttribute('aria-pressed') === 'true' || isSplit());
+  let changes = [];
+  if (f.status !== 'A' && f.status !== 'D') {
+    try { changes = annotate(docA, docB); } catch (e) { console.error(e); banner.textContent = '差分の計算に失敗しました: ' + e.message; banner.classList.add('show'); }
+  }
+  state.changes = changes;
+  state.cur = -1;
+  state.cache.set(idx, changes.length);
+  $('busy').classList.remove('show');
+  renderFiles();
+  renderChanges();
+}
+
+function renderFiles() {
+  $('files').innerHTML = DATA.files.map((f, i) => {
+    const n = state.cache.has(i) ? state.cache.get(i) : '';
+    const name = f.oldPath !== f.newPath ? `${f.oldPath} → ${f.newPath}` : f.newPath;
+    return `<li data-i="${i}" class="${i === state.file ? 'cur' : ''}" title="${esc(STATUS[f.status] || f.status)}"><span class="st c-${f.status === 'A' ? 'add' : f.status === 'D' ? 'del' : 'mod'}">${esc(f.status)}</span><span class="nm">${esc(name)}</span><span class="n">${n}</span></li>`;
+  }).join('');
+}
+
+const KIND = { add: ['追加', 'c-add'], del: ['削除', 'c-del'], mod: ['変更', 'c-mod'] };
+
+function renderChanges() {
+  const cs = state.changes;
+  const count = k => cs.filter(c => c.kind === k).length;
+  $('counts').innerHTML = cs.length ? `<span class="c-add">追加 <b>${count('add')}</b></span><span class="c-del">削除 <b>${count('del')}</b></span><span class="c-mod">変更 <b>${count('mod')}</b></span>` : '';
+  const f = DATA.files[state.file];
+  $('changes').innerHTML = cs.length ? cs.map((c, i) => {
+    const [label, cls] = KIND[c.kind];
+    const body = c.html || (c.kind === 'del' ? `<del>${esc(c.text)}</del>` : esc(c.text));
+    return `<li data-c="${i}" class="${i === state.cur ? 'cur' : ''}"><span class="tg ${cls}">${label}</span><span class="tx">${body}</span></li>`;
+  }).join('') : `<li class="empty">${f.status === 'A' || f.status === 'D' ? '' : '表示される文字に違いはありません。CSS やタグだけの変更は、ここには出ません。'}</li>`;
+  $('pos').textContent = cs.length ? `${state.cur < 0 ? '–' : state.cur + 1} / ${cs.length}` : '–';
+}
+
+
+function go(i) {
+  const cs = state.changes;
+  if (!cs.length) return;
+  state.cur = (i + cs.length) % cs.length;
+  const c = cs[state.cur];
+  const hidden = c.b && c.b.classList && c.b.classList.contains('hd-clone') && c.b.ownerDocument.documentElement.classList.contains('hd-hide-del');
+  if (!hidden) reveal(c.b);
+  if (isSplit() || hidden) reveal(c.a);
+  renderChanges();
+  const li = $('changes').querySelector('li.cur');
+  if (li) li.scrollIntoView({ block: 'nearest' });
+}
+
+function onKey(e) {
+  if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.key === 'j' || e.key === 'n') { go(state.cur + 1); e.preventDefault(); }
+  else if (e.key === 'k' || e.key === 'p') { go(state.cur - 1); e.preventDefault(); }
+}
+
+const isSplit = () => $('stage').classList.contains('split');
+
+function toggle(btn, on) {
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+$('split').onclick = () => {
+  const on = !isSplit();
+  $('stage').classList.toggle('split', on);
+  toggle($('split'), on);
+  const doc = $('view').contentDocument;
+  // 並べるときは、変更前の側で削除が分かるので、変更後の側には削除を入れない
+  if (doc) doc.documentElement.classList.toggle('hd-hide-del', on || $('hideDel').getAttribute('aria-pressed') === 'true');
+};
+$('hideDel').onclick = () => {
+  const on = $('hideDel').getAttribute('aria-pressed') !== 'true';
+  toggle($('hideDel'), on);
+  const doc = $('view').contentDocument;
+  if (doc) doc.documentElement.classList.toggle('hd-hide-del', on || isSplit());
+};
+$('prev').onclick = () => go(state.cur - 1);
+$('next').onclick = () => go(state.cur + 1);
+$('files').onclick = e => { const li = e.target.closest('li[data-i]'); if (li && +li.dataset.i !== state.file) openFile(+li.dataset.i); };
+$('changes').onclick = e => { const li = e.target.closest('li[data-c]'); if (li) go(+li.dataset.c); };
+document.addEventListener('keydown', onKey);
+
+$('range').innerHTML = `${esc(DATA.oldLabel)}<span>→</span>${esc(DATA.newLabel)}`;
+document.title = `HTML の差分 · ${DATA.repo}`;
+openFile(0);
+</script>
+</body>
+</html>

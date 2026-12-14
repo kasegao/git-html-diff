@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML の差分</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1f2328;--muted:#656d76;--line:#d8dee4;--hover:#eef1f4;--add:#1a7f37;--del:#cf222e;--mod:#9a6700;--accent:#0969da;--a:#cf222e;--b:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8d96a0;--line:#30363d;--hover:#1f2630;--add:#3fb950;--del:#f85149;--mod:#d29922;--accent:#4493f8;--a:#f85149;--b:#3fb950}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:13px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 10px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+input[type=search]{width:100%;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:3px 8px}
+kbd{font:11px ui-monospace,Menlo,monospace;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:0 3px}
+code,.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px}
+.c-add{color:var(--add)}.c-del{color:var(--del)}.c-mod{color:var(--mod)}
+
+header{display:flex;align-items:center;gap:12px;padding:7px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header>*{flex:none}
+#repoBtn{font-weight:600}
+.sides{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto}
+.side{display:inline-flex;gap:6px;align-items:baseline;border:1px solid var(--line);border-radius:6px;padding:1px 8px;min-width:60px;max-width:320px;flex:0 1 auto;overflow:hidden;white-space:nowrap}
+.side b{font-size:11px}
+.side.a b{color:var(--a)}.side.b b{color:var(--b)}
+.side .s{color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.counts{display:flex;gap:10px;color:var(--muted)}
+.tools{margin-left:auto;display:flex;align-items:center;gap:6px}
+.pos{min-width:4.5em;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+
+.layout{flex:1;display:flex;min-height:0}
+aside{flex:none;display:flex;flex-direction:column;background:var(--panel);min-width:200px}
+.pane{display:flex;flex-direction:column;min-height:60px}
+.pane.tree{flex:none}
+.pane.log{flex:1}
+.pane .bar{display:flex;align-items:center;gap:8px;padding:8px 10px 6px;flex-wrap:wrap}
+.pane .bar h2{font-size:11px;color:var(--muted);margin:0;font-weight:600}
+.pane .bar label{font-size:12px;color:var(--muted);display:flex;gap:4px;align-items:center}
+.pane .bar .seg{margin-left:auto;display:flex}
+.pane .bar .seg button{border-radius:0;padding:1px 8px;font-size:12px}
+.pane .bar .seg button:first-child{border-radius:6px 0 0 6px}.pane .bar .seg button:last-child{border-radius:0 6px 6px 0;border-left:0}
+.scroll{flex:1;overflow:auto;padding:0 6px 8px}
+.grip{flex:none;background:var(--line);position:relative}
+.grip::after{content:"";position:absolute;inset:-3px}
+.grip.h{height:1px;cursor:row-resize}.grip.v{width:1px;cursor:col-resize}
+body.dragging,body.dragging *{user-select:none}
+body.dragging iframe{pointer-events:none}
+
+.tree ul{list-style:none;margin:0;padding:0}
+.tree li>.row{display:flex;align-items:center;gap:6px;padding:2px 6px;border-radius:5px;cursor:pointer;white-space:nowrap}
+.tree li>.row:hover{background:var(--hover)}
+.tree li>.row.cur{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.tree .dir>.row{color:var(--muted)}
+.tree .tw{width:10px;flex:none;color:var(--muted);font-size:10px}
+.tree .nm{overflow:hidden;text-overflow:ellipsis}
+.tree .st{margin-left:auto;font:600 11px ui-monospace,Menlo,monospace}
+.tree li.closed>ul{display:none}
+
+.log table{border-collapse:collapse;width:100%;table-layout:fixed}
+.log td{padding:3px 4px;vertical-align:top;border-bottom:1px solid var(--line);cursor:pointer}
+.log tr:hover td{background:var(--hover)}
+.log td.pick{width:28px;text-align:center;padding:3px 0}
+.log td.pick span{display:inline-block;width:18px;height:18px;line-height:16px;border-radius:50%;border:1px solid var(--line);font-size:10px;font-weight:700;color:var(--muted)}
+.log td.pick.a span{color:var(--a)}.log td.pick.b span{color:var(--b)}
+.log td.pick.a.on span{background:var(--a);border-color:var(--a);color:#fff}
+.log td.pick.b.on span{background:var(--b);border-color:var(--b);color:#fff}
+.log td.msg .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log td.msg .m{color:var(--muted);font-size:11.5px;display:flex;gap:8px;white-space:nowrap;overflow:hidden}
+.log .tag{font-size:10.5px;font-weight:600;border:1px solid currentColor;border-radius:4px;padding:0 4px;color:var(--accent)}
+.log .tag.dirty{color:var(--mod)}
+.log tr.pseudo .t{font-weight:600}
+.empty{padding:8px 12px;color:var(--muted)}
+
+.main{flex:1;display:flex;min-width:0;position:relative}
+.stage{flex:1;position:relative;display:flex;min-width:0}
+.stage iframe{border:0;background:#fff;flex:1;min-width:0;height:100%}
+.stage #old{position:absolute;left:-300vw;top:0;width:100%;visibility:hidden}
+.stage.split{padding-top:24px}
+.stage.split #old{position:static;visibility:visible;border-right:3px solid var(--line)}
+.stage .label{display:none}
+.stage.split .label{display:block;position:absolute;top:3px;font-size:11px;font-weight:600;max-width:calc(50% - 20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage.split .label.l{left:10px;color:var(--a)}.stage.split .label.r{left:calc(50% + 10px);color:var(--b)}
+.banner{display:none;padding:6px 14px;background:color-mix(in srgb,var(--mod) 16%,var(--panel));border-bottom:1px solid var(--line)}
+.banner.show{display:block}
+.busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bg) 70%,transparent);color:var(--muted);font-size:14px;z-index:3}
+.busy.show{display:flex}
+.placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px;background:var(--bg);z-index:2}
+.placeholder[hidden]{display:none}
+
+.changes{width:300px;flex:none;border-left:1px solid var(--line);background:var(--panel);overflow:auto;display:none}
+.changes.show{display:block}
+.changes ul{list-style:none;margin:0;padding:6px}
+.changes li{padding:5px 8px;border-radius:6px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.changes li:hover{background:var(--hover)}
+.changes li.cur{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.changes .tg{flex:none;font-size:11px;font-weight:600;border-radius:4px;padding:0 5px;border:1px solid currentColor}
+.changes .tx{overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.changes ins{background:color-mix(in srgb,var(--add) 22%,transparent);text-decoration:none}
+.changes del{background:color-mix(in srgb,var(--del) 20%,transparent)}
+.changes .ctx{color:var(--muted)}
+
+.picker{position:absolute;inset:0;z-index:5;background:var(--bg);display:flex;justify-content:center;overflow:auto;padding:40px 20px}
+.picker[hidden]{display:none}
+.picker .box{width:min(640px,100%)}
+.picker h1{font-size:18px;margin:0 0 4px}
+.picker h1{margin-bottom:12px}
+.picker h2{font-size:11px;color:var(--muted);font-weight:600;margin:16px 0 0}
+.picker .msg{color:var(--del);margin:6px 0 0;min-height:1em}
+.picker .hint{color:var(--muted);margin:12px 0 0}
+.picker ul{list-style:none;margin:6px 0 0;padding:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.picker li{padding:8px 14px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;gap:10px;align-items:baseline}
+.picker li:last-child{border-bottom:0}
+.picker li:hover,.picker li.cur{background:var(--hover)}
+.picker li>span:first-child{white-space:nowrap}
+.picker li .p{color:var(--muted);font-size:12px;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <button id="repoBtn" title="リポジトリーを選ぶ">リポジトリーを選ぶ</button>
+  <div class="sides">
+    <span class="side a" id="sideA"><b>前</b><span class="s">–</span></span>
+    <span>→</span>
+    <span class="side b" id="sideB"><b>後</b><span class="s">–</span></span>
+  </div>
+  <div class="counts" id="counts"></div>
+  <div class="tools">
+    <button id="split" aria-pressed="true" title="変更前と変更後を左右に並べる。オフにすると、変更後の文書に削除も重ねて見せる">左右に並べる</button>
+    <button id="hideDel" aria-pressed="false" title="重ねて見せるときに、削除した部分を隠す">削除を隠す</button>
+    <button id="listBtn" aria-pressed="false" title="変更箇所の一覧を開く">一覧</button>
+    <button id="prev">前へ <kbd>k</kbd></button>
+    <span class="pos" id="pos">–</span>
+    <button id="next">次へ <kbd>j</kbd></button>
+  </div>
+</header>
+<div class="banner" id="banner"></div>
+<div class="layout">
+  <aside id="aside">
+    <section class="pane tree" id="treePane">
+      <div class="bar">
+        <h2>ファイル</h2>
+        <label title="前と後の版の間で変わったファイルだけを出す"><input type="checkbox" id="onlyChanged">変わったものだけ</label>
+        <input type="search" id="treeFilter" placeholder="絞り込む">
+      </div>
+      <div class="scroll" id="tree"></div>
+    </section>
+    <div class="grip h" id="gripH"></div>
+    <section class="pane log">
+      <div class="bar">
+        <h2>履歴</h2>
+        <div class="seg">
+          <button id="scopeFile" aria-pressed="true">このファイル</button>
+          <button id="scopeAll" aria-pressed="false">すべて</button>
+        </div>
+      </div>
+      <div class="scroll" id="log"></div>
+    </section>
+  </aside>
+  <div class="grip v" id="gripV"></div>
+  <div class="main">
+    <div class="stage split" id="stage">
+      <iframe id="old" title="変更前"></iframe>
+      <iframe id="view" title="変更後"></iframe>
+      <span class="label l" id="labelA"></span><span class="label r" id="labelB"></span>
+      <div class="busy" id="busy">描画しています…</div>
+      <div class="placeholder" id="placeholder">左の一覧からファイルを選ぶと、ここに差分が出ます</div>
+    </div>
+    <div class="changes" id="changes"><ul id="changeList"></ul></div>
+    <div class="picker" id="picker" hidden>
+      <div class="box">
+        <h1>リポジトリーを選ぶ</h1>
+        <input type="search" id="repoFilter" placeholder="名前で絞り込む。パス（/ か ~ で始まる）を入れて Enter で開く">
+        <p class="msg" id="pickerMsg"></p>
+        <div id="repoList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

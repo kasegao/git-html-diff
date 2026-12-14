@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+'use strict';
+// git html-diff：HTML の資料の変更を、描画した結果どうしで比べる。
+//   git html-diff [<リポジトリー>]   Web アプリを起動する
+//   git html-diff export ...         変更を1枚のページに書き出す
+//   git html-diff stop               動いているサーバーを止める
+if (process.argv[2] === 'export') require('./export.js');
+else if (process.argv[2] === 'stop') require('./stop.js');
+else require('./server.js');
